@@ -7,7 +7,7 @@ stay on your console; emulation runs on your device with [EmulatorJS](https://gi
 
     app install Salehin-07/retroemu
 
-Open `/retroemu/`. Use Rconsole built from `main` after 1.10.0-alpha: on older builds `games/` is hidden inside the
+Open `/retroemu/`. Use Rconsole 1.10.0-alpha1 or newer: on older builds `games/` is hidden inside the
 app's data folder, and large ROMs are held in server memory.
 
 ## Add games
