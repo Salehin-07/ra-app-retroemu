@@ -1,0 +1,50 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RetroEmu</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef0f4,#15171f);--card:light-dark(#fff,#20232f);--ink:light-dark(#171923,#eceef5);--dim:light-dark(#596074,#9aa1b5);--hot:#e0445c}
+*{box-sizing:border-box}body{margin:0;font:16px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--ink);padding:12px 12px 80px}
+header,nav,.row{display:flex;gap:8px;align-items:center}header h1{font-size:1.3rem;margin:0;flex:1}
+input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid #8885;border-radius:8px;padding:10px 12px;min-width:0}
+button{cursor:pointer}button.main{background:var(--hot);border-color:var(--hot);color:#fff}:focus-visible{outline:3px solid var(--hot)}
+nav{overflow-x:auto;padding:10px 0}nav button{white-space:nowrap}nav [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.game{text-align:left;padding:0;overflow:hidden}.art{aspect-ratio:1;display:grid;place-items:center;font-weight:700;font-size:1.4rem;background:hsl(var(--h) 45% 38%);color:#fff;width:100%;object-fit:cover}
+.game b,.game small{display:block;padding:2px 8px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.game small{color:var(--dim);padding-bottom:8px}
+#add{position:fixed;right:14px;bottom:14px}dialog{border:0;border-radius:14px;background:var(--card);color:inherit;width:min(92vw,380px)}dialog>*{width:100%;margin:0 0 8px}
+</style>
+<header><h1>RetroEmu</h1><input id="q" type="search" placeholder="Search" aria-label="Search"><button id="scan">Rescan</button></header>
+<nav id="tabs"></nav><p id="note" role="status">Loading…</p><main id="grid"></main>
+<button id="add" class="main">+ Add games</button><dialog id="sheet"></dialog>
+<script>
+const $=s=>document.querySelector(s),E=encodeURIComponent;let lib={games:[],systems:{}},tab="all";
+const el=(tag,props={},...kids)=>{const n=Object.assign(document.createElement(tag),props);n.append(...kids);return n};
+async function load(){try{const r=await fetch("api/library");if(!r.ok)throw 0;lib=await r.json();draw()}catch{$("#note").textContent="Could not load the library. Press Rescan."}}
+function draw(){
+ const have=[...new Set(lib.games.map(g=>g.system))],latest=g=>Math.max(0,...Object.values(g.saves));
+ $("#tabs").replaceChildren(...["all","recent",...have].map(t=>el("button",{textContent:t=="all"?"All":t=="recent"?"Continue playing":lib.systems[t].title,ariaPressed:t==tab,onclick:()=>{tab=t;draw()}})));
+ let list=lib.games.filter(g=>(tab=="all"||tab=="recent"&&latest(g)||tab==g.system)&&g.title.toLowerCase().includes($("#q").value.toLowerCase()));
+ if(tab=="recent")list.sort((a,b)=>latest(b)-latest(a));
+ $("#note").textContent=lib.games.length?(list.length?"":"No games match."):"No games yet. Add some here, or copy ROMs into games/ with the file manager and press Rescan.";
+ $("#grid").replaceChildren(...list.map(g=>{const art=g.cover?el("img",{className:"art",src:`cover/${g.system}/${E(g.cover)}`,alt:""}):el("span",{className:"art",textContent:g.system.toUpperCase()});
+  art.style.setProperty("--h",[...g.system].reduce((a,c)=>a*31+c.charCodeAt(0),7)%360);
+  return el("button",{className:"game",onclick:()=>open_(g)},art,el("b",{textContent:g.title}),el("small",{textContent:lib.systems[g.system].title}))}));
+}
+function open_(g){
+ const s=lib.systems[g.system],go=slot=>location.href=`play?system=${g.system}&name=${E(g.name)}&start=${slot}`;
+ const items=[el("h3",{textContent:g.title}),el("p",{textContent:`${s.title}, ${(g.size/1048576).toFixed(1)} MB`})];
+ if(!s.core)items.push(el("p",{textContent:"3DS does not run in this emulator version yet."}));
+ else{if(g.saves.auto)items.push(el("button",{className:"main",textContent:"Resume",onclick:()=>go("auto")}));
+  items.push(el("button",{className:g.saves.auto?"":"main",textContent:"Start from boot",onclick:()=>go("boot")}));
+  for(const n of"123")if(g.saves[n])items.push(el("button",{textContent:`Load state ${n}`,onclick:()=>go(n)}))}
+ items.push(el("button",{textContent:"Delete game (saves are kept)",onclick:async()=>{if(confirm(`Delete ${g.name}?`)){await fetch(`api/delete/${g.system}/${E(g.name)}`,{method:"POST"});$("#sheet").close();load()}}}),el("button",{textContent:"Close",onclick:()=>$("#sheet").close()}));
+ $("#sheet").replaceChildren(...items);$("#sheet").showModal();
+}
+$("#add").onclick=()=>{
+ const pick=el("select",{},...Object.entries(lib.systems).map(([k,v])=>el("option",{value:k,textContent:v.title}))),files=el("input",{type:"file",multiple:true}),out=el("p",{textContent:""});
+ if(lib.systems[tab])pick.value=tab;
+ files.onchange=async()=>{const failed=[];let i=0;for(const f of files.files){out.textContent=`Uploading ${++i} of ${files.files.length}: ${f.name}`;
+   const r=await fetch(`api/upload/${pick.value}?name=${E(f.name)}`,{method:"POST",body:f}).catch(()=>null);if(!r?.ok)failed.push(`${f.name}: ${r?await r.text():"connection lost"}`)}
+  out.textContent=failed.join("; ")||"Added.";files.value="";load()};
+ $("#sheet").replaceChildren(el("h3",{textContent:"Add games"}),pick,files,out,el("button",{textContent:"Close",onclick:()=>$("#sheet").close()}));$("#sheet").showModal();
+};
+$("#q").oninput=draw;$("#scan").onclick=load;load();
+</script>

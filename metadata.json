@@ -1,0 +1,3 @@
+{"name": "retroemu", "title": "RetroEmu", "version": "0.1.0", "icon": "🎮",
+ "description": "Play retro games in the browser; ROMs and saves stay in your Rconsole.",
+ "author": "Salehin-07", "entry": "main.py", "web": {"rewrite": false}, "rconsole": "1.10.0", "tags": ["games", "emulator"]}

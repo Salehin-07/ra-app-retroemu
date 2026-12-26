@@ -1,5 +1,7 @@
 # ra-app-retroemu: plan and layout
 
+Built as described here, with differences listed in the README (3DS not runnable yet; emulator files come from npm).
+
 ## Emulator choice
 EmulatorJS only (RetroArch cores in WebAssembly). It has JavaScript hooks for saves and states,
 touch controls, gamepad and key remapping. RetroArch Web brings its own menu and browser file

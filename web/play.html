@@ -1,0 +1,51 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>RetroEmu</title>
+<style>
+html,body{margin:0;height:100%;background:#000;color:#fff;font:14px system-ui,sans-serif}body{display:flex;flex-direction:column;height:100dvh;padding-top:env(safe-area-inset-top)}
+#bar{display:flex;gap:6px;align-items:center;padding:6px;overflow-x:auto;background:#181a22}#bar button,#bar select{font:inherit;color:#fff;background:#2b2f3d;border:0;border-radius:6px;padding:8px 10px}
+#status{margin-left:auto;white-space:nowrap}#box{flex:1;min-height:0}
+</style>
+<div id="bar"><button id="back">Back</button><select id="slot" aria-label="State slot"><option value="1">Slot 1</option><option value="2">Slot 2</option><option value="3">Slot 3</option></select>
+<button id="save">Save</button><button id="load">Load</button><button id="fast" aria-pressed="false">Fast</button><span id="status" role="status">Loading…</span></div>
+<div id="box"><div id="game"></div></div>
+<script>
+const q=new URLSearchParams(location.search),E=encodeURIComponent,system=q.get("system"),name=q.get("name"),$=s=>document.querySelector(s);
+const say=t=>$("#status").textContent=t,url=slot=>`save/${system}/${E(name)}/${slot}`;
+let ready=false,srmVersion="0",lastSrm="",ff=0,conflict=false,busy=Promise.resolve();
+const gm=()=>window.EJS_emulator.gameManager;
+async function get(slot){const r=await fetch(url(slot),{cache:"no-store"});if(!r.ok)throw new Error(await r.text());
+ return{version:r.headers.get("X-Version"),data:r.status==204?null:new Uint8Array(await r.arrayBuffer())}}
+async function put(slot,data,base){const r=await fetch(url(slot)+(base==null?"":`?base=${base}`),{method:"POST",body:data});
+ if(!r.ok)throw Object.assign(new Error(await r.text()),{status:r.status});return(await r.json()).version}
+const print=d=>d.length+":"+d.reduce((a,b)=>(a*31+b)|0,0);
+function syncSrm(){return busy=busy.then(async()=>{if(!ready||conflict)return;const d=gm().getSaveFile();if(!d||!d.length||print(d)==lastSrm)return;
+  try{srmVersion=await put("srm",d,srmVersion);lastSrm=print(d);say("Saved")}
+  catch(e){if(e.status!=409)return say("Not saved, retrying");
+   if(confirm("Another device saved this game since you started. Overwrite it with this one?"))srmVersion=(await get("srm")).version;else{conflict=true;say("In-game save off: reload for the newer one")}}
+ }).catch(()=>say("Not saved, retrying"))}
+async function saveState(slot){if(!ready)return;try{await put(slot,gm().getState());say(slot=="auto"?"Autosaved":`Saved slot ${slot}`)}catch{say("State not saved")}}
+async function loadState(slot){if(!ready)return;try{const{data}=await get(slot);if(!data)return say("Slot is empty");gm().loadState(data);say("Loaded")}catch{say("Could not load")}}
+function fast(){ff^=1;gm().toggleFastForward(ff);$("#fast").setAttribute("aria-pressed",!!ff);say(ff?"Fast forward":"Normal speed")}
+async function start(){
+ const lib=await(await fetch("api/library")).json(),sys=lib.systems[system],game=lib.games.find(g=>g.system==system&&g.name==name);
+ if(!sys?.core||!game)return say("This game cannot be played");
+ Object.assign(window,{EJS_player:"#game",EJS_core:sys.core,EJS_gameName:game.title,EJS_gameUrl:`rom/${system}/${E(name)}`,EJS_pathtodata:"ejs/",
+  EJS_DEBUG_XX:true,EJS_startOnLoaded:true,EJS_threads:system=="psp"&&crossOriginIsolated,
+  EJS_onSaveState:()=>saveState($("#slot").value),EJS_onLoadState:()=>loadState($("#slot").value),
+  EJS_onGameStart:async()=>{try{
+    const s=await get("srm");srmVersion=s.version;
+    if(s.data){const path=gm().getSaveFilePath(),FS=gm().FS;let dir="";for(const part of path.split("/").slice(1,-1)){dir+="/"+part;if(!FS.analyzePath(dir).exists)FS.mkdir(dir)}
+     FS.writeFile(path,s.data);gm().loadSaveFiles();lastSrm=print(s.data)}
+    let from=q.get("start")||"auto";ready=true;say("Ready");
+    if(from=="auto"&&game.saves.srm>game.saves.auto+180){from="boot";say("In-game save is newer than the autosave, so started from boot")}
+    if(from!="boot"&&game.saves[from])await loadState(from);
+   }catch(e){say("Saves could not be loaded, so nothing will be saved. Reload.")}}});
+ if(sys.bios&&(await fetch(`bios/${system}`,{method:"HEAD"})).ok)window.EJS_biosUrl=`bios/${system}`;
+ document.title=game.title;document.body.append(Object.assign(document.createElement("script"),{src:"ejs/loader.js",onerror:()=>say("Emulator download failed. Reload.")}));
+}
+$("#save").onclick=()=>saveState($("#slot").value);$("#load").onclick=()=>loadState($("#slot").value);$("#fast").onclick=()=>ready&&fast();
+$("#back").onclick=async()=>{say("Saving…");await syncSrm();await saveState("auto");location.href="./"};
+addEventListener("keydown",e=>{const act={F2:()=>saveState($("#slot").value),F4:()=>loadState($("#slot").value),F8:()=>ready&&fast()}[e.code];if(act){e.preventDefault();e.stopPropagation();act()}},true);
+setInterval(syncSrm,10000);setInterval(()=>{if(!document.hidden)saveState("auto")},120000);
+document.addEventListener("visibilitychange",()=>{if(document.hidden){syncSrm();saveState("auto")}});
+start().catch(()=>say("Could not start. Reload."));
+</script>
