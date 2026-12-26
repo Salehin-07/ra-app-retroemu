@@ -22,14 +22,15 @@ class ArtTests(unittest.TestCase):
 
         def fake(url):
             asked.append(url)
-            if url.endswith("/"):
-                return io.BytesIO(b'<a href="Game%20%28USA%29.png">x</a>')
+            if url.startswith(art.LIBRETRO) and "%28USA%29" not in url:
+                raise OSError("404")
             if url.startswith(art.SS_API):
                 return io.BytesIO(json.dumps({"response": {"jeu": {"medias": medias}}}).encode())
             return io.BytesIO(MP4 if url.endswith("/v") else PNG)
 
         creds = dict.fromkeys(art.CREDS, "x")
-        with mock.patch.object(art, "_open", fake):
+        files = [f"{d}/Game (USA).png" for d in ("Named_Boxarts", "Named_Snaps", "Named_Titles")]
+        with mock.patch.object(art, "_open", fake), mock.patch.object(art, "_list", lambda repo: files):
             self.assertEqual(art.Scraper(creds).game("gba", rom), 5)
             self.assertTrue(art.existing(rom.parent, "Game", "video"))
             asked.clear()

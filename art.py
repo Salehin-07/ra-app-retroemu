@@ -1,9 +1,10 @@
-"""Artwork: box art, screenshots and title screens from libretro's thumbnail server (no account);
+"""Artwork: box art, screenshots and title screens from libretro's thumbnail repositories on GitHub (no account);
 video clips and the other box sides from ScreenScraper (optional login)."""
-import html, json, os, re, secrets, urllib.error, urllib.request
+import html, json, os, re, secrets, subprocess, tempfile, urllib.error, urllib.request
 from urllib.parse import quote, unquote, urlencode
 
-LIBRETRO = "https://thumbnails.libretro.com/"
+LIBRETRO = "https://raw.githubusercontent.com/libretro-thumbnails/"
+REPOS = "https://github.com/libretro-thumbnails/"
 SS_API = "https://api.screenscraper.fr/api2/jeuInfos.php"
 # folder: (libretro playlist, ScreenScraper system id)
 SYSTEMS = {
@@ -69,6 +70,9 @@ def _download(url, folder, stem, kind):
         ext = ("mp4" if head[4:8] == b"ftyp" else None) if kind == "video" else \
               "png" if head.startswith(b"\x89PNG") else "jpg" if head.startswith(b"\xff\xd8") else None
         if not ext:
+            link = head.decode("utf-8", "replace")
+            if size < 300 and link.endswith(".png") and "/" not in link and not url.endswith(quote(link)):
+                return _download(url.rsplit("/", 1)[0] + "/" + quote(link), folder, stem, kind)
             return False
         for old in ("png", "jpg"):
             (folder / sub / f"{stem}{ending}.{old}").unlink(missing_ok=True)
@@ -76,6 +80,24 @@ def _download(url, folder, stem, kind):
         return True
     finally:
         tmp.unlink(missing_ok=True)
+
+
+def _repo(system):
+    return SYSTEMS[system][0].replace(" ", "_")
+
+
+def _list(repo):
+    """File names in a repository, without downloading its pictures (no API rate limit)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        for cmd in (["clone", "-q", "--depth=1", "--filter=blob:none", "--no-checkout", f"{REPOS}{repo}.git", tmp],
+                    ["-C", tmp, "-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", "HEAD"]):
+            out = subprocess.run(["git", *cmd], capture_output=True, check=True, timeout=120,
+                                 env=dict(os.environ, GIT_TERMINAL_PROMPT="0")).stdout
+    return out.decode("utf-8", "replace").splitlines()
+
+
+def _art_url(system, sub, name):
+    return f"{LIBRETRO}{_repo(system)}/master/{sub}/{quote(name)}.png"
 
 
 def simplify(name):
@@ -108,16 +130,14 @@ class Scraper:
 
     def names(self, system, sub):
         """Picture names in one libretro folder, listed once per run."""
-        if (system, sub) not in self.index:
-            url = f"{LIBRETRO}{quote(SYSTEMS[system][0])}/{sub}/"
+        if system not in self.index:
             try:
-                with _open(url) as res:
-                    page = res.read().decode("utf-8", "replace")
-            except (OSError, ValueError) as e:
-                page = ""
-                self.problem = f"libretro: could not list {SYSTEMS[system][0]} ({e})"
-            self.index[system, sub] = {unquote(html.unescape(h))[:-4] for h in re.findall(r'href="([^"/]+\.png)"', page)}
-        return self.index[system, sub]
+                files = _list(_repo(system))
+            except (OSError, subprocess.SubprocessError) as e:
+                files = []
+                self.problem = f"libretro: could not list {SYSTEMS[system][0]} ({type(e).__name__})"
+            self.index[system] = files
+        return {f[len(sub) + 1:-4] for f in self.index[system] if f.startswith(sub + "/") and f.endswith(".png")}
 
     def screenscraper(self, system, rom):
         """``{media type: url}`` for one ROM. Errors never include the URL, which holds the passwords."""
@@ -145,11 +165,16 @@ class Scraper:
         missing = [k for k in KINDS if force or not existing(folder, stem, k)]
         for kind in list(missing):
             sub = KINDS[kind][2]
-            if sub and (match := best_match(stem, self.names(system, sub))):
-                url = f"{LIBRETRO}{quote(SYSTEMS[system][0])}/{sub}/{quote(match)}.png"
-                if self._try(url, folder, stem, kind):
-                    missing.remove(kind)
-                    saved += 1
+            if not sub:
+                continue
+            # The exact name needs no listing; only a miss is matched loosely.
+            safe = re.sub(r'[&*/:`<>?\\|"]', "_", stem)
+            ok = self._try(_art_url(system, sub, safe), folder, stem, kind, quiet=True)
+            if not ok and (match := best_match(stem, self.names(system, sub))):
+                ok = self._try(_art_url(system, sub, match), folder, stem, kind)
+            if ok:
+                missing.remove(kind)
+                saved += 1
         if self.creds and missing:
             try:
                 found = self.screenscraper(system, rom)
@@ -162,9 +187,10 @@ class Scraper:
                     saved += 1
         return saved
 
-    def _try(self, url, folder, stem, kind):
+    def _try(self, url, folder, stem, kind, quiet=False):
         try:
             return _download(url, folder, stem, kind)
         except (OSError, ValueError):
-            self.problem = f"{stem}: a download failed"
+            if not quiet:
+                self.problem = f"{stem}: a download failed"
             return False

@@ -41,7 +41,7 @@ Press **Settings > Get artwork**, or run in the console:
     romart gba        one system
     romart --force    download again
 
-* Box art, screenshots and title screens come from [libretro thumbnails](https://thumbnails.libretro.com/), with no
+* Box art, screenshots and title screens come from [libretro thumbnails](https://github.com/libretro-thumbnails), with no
   account. Games are matched by file name, so standard (No-Intro / Redump) names work best.
 * Videos, box back, side and 3D box need [ScreenScraper](https://www.screenscraper.fr/): a user account **and**
   developer credentials, requested on their forum. Enter them in Settings, or set `SCREENSCRAPER_DEVID`,
