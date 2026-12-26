@@ -53,6 +53,9 @@ Press **Settings > Get artwork**, or run in the console:
 
 ## Playing
 
+* Shaders: pick one in the player bar. EmulatorJS's built-in ones work at once; extra LCD, CRT and scaling
+  shaders are downloaded from [libretro/glsl-shaders](https://github.com/libretro/glsl-shaders) on first use.
+
 * **Autosave** can be turned off in Settings or the play bar, per device. It controls the auto state only;
   in-game saves still upload, and slots still work.
 * **Resume** loads the auto state. If the in-game save is newer, the game starts from boot instead.

@@ -5,7 +5,7 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:14px system-ui,sa
 #status{margin-left:auto;white-space:nowrap}#box{flex:1;min-height:0}
 </style>
 <div id="bar"><button id="back">Back</button><select id="slot" aria-label="State slot"><option value="1">Slot 1</option><option value="2">Slot 2</option><option value="3">Slot 3</option></select>
-<button id="save">Save</button><button id="load">Load</button><button id="fast" aria-pressed="false">Fast</button><button id="auto"></button><span id="status" role="status">Loading…</span></div>
+<button id="save">Save</button><button id="load">Load</button><button id="fast" aria-pressed="false">Fast</button><button id="auto"></button><select id="shader" aria-label="Screen shader" disabled></select><span id="status" role="status">Loading…</span></div>
 <div id="box"><div id="game"></div></div>
 <script>
 const q=new URLSearchParams(location.search),E=encodeURIComponent,system=q.get("system"),name=q.get("name"),$=s=>document.querySelector(s);
@@ -28,13 +28,24 @@ const autoState=()=>auto?saveState("auto"):Promise.resolve(),showAuto=()=>$("#au
 $("#auto").onclick=()=>{auto=!auto;try{localStorage.setItem("retroemu.autosave",auto?"on":"off")}catch{}showAuto()};showAuto();
 async function loadState(slot){if(!ready)return;try{const{data}=await get(slot);if(!data)return say("Slot is empty");gm().loadState(data);say("Loaded")}catch{say("Could not load")}}
 function fast(){ff^=1;gm().toggleFastForward(ff);$("#fast").setAttribute("aria-pressed",!!ff);say(ff?"Fast forward":"Normal speed")}
+const BUILTIN={"2xScaleHQ.glslp":"2x ScaleHQ","4xScaleHQ.glslp":"4x ScaleHQ",sabr:"SABR",bicubic:"Bicubic","mix-frames":"Mix frames","crt-aperture.glslp":"CRT aperture","crt-easymode.glslp":"CRT easymode","crt-geom.glslp":"CRT geom","crt-mattias.glslp":"CRT mattias","crt-beam":"CRT beam","crt-caligari":"CRT caligari","crt-lottes":"CRT Lottes","crt-zfast":"CRT zfast","crt-yeetron":"CRT yeetron"};
+const shaderKey="retroemu.shader."+system,sel=$("#shader");let extra={installed:{},catalog:{}},shader="disabled";
+try{shader=localStorage.getItem(shaderKey)||"disabled"}catch{}
+function listShaders(){const opt=(v,t)=>new Option(t,v),group=(label,items)=>{const g=document.createElement("optgroup");g.label=label;g.append(...items);return g};
+ sel.replaceChildren(opt("disabled","No shader"),group("Built in",Object.entries(BUILTIN).map(([v,t])=>opt(v,t))),
+  group("Extra",Object.entries(extra.catalog).map(([v,t])=>opt(v,extra.installed[v]?t:"⬇ "+t))));sel.value=shader;if(sel.selectedIndex<0)sel.value="disabled"}
+function useShader(v){window.EJS_emulator.menuOptionChanged("shader",v)}
+sel.onchange=async()=>{const v=sel.value;try{
+  if(v in extra.catalog&&!extra.installed[v]){say("Downloading shader…");const r=await fetch("api/shaders",{method:"POST",body:JSON.stringify({id:v})});if(!r.ok)throw 0;extra.installed[v]=await r.json();window.EJS_emulator.config.shaders[v]=extra.installed[v];say("Shader downloaded")}
+  shader=v;useShader(v);try{localStorage.setItem(shaderKey,v)}catch{}}catch{say("Shader not available")}listShaders();sel.blur()};
 async function start(){
+ extra=await fetch("api/shaders").then(r=>r.ok?r.json():extra).catch(()=>extra);listShaders();
  const lib=await(await fetch("api/library")).json(),sys=lib.systems[system],game=lib.games.find(g=>g.system==system&&g.name==name);
  if(!sys?.core||!game)return say("This game cannot be played");
- Object.assign(window,{EJS_player:"#game",EJS_core:sys.core,EJS_gameName:game.title,EJS_gameUrl:`rom/${system}/${E(name)}`,EJS_pathtodata:"ejs/",
+ Object.assign(window,{EJS_player:"#game",EJS_core:sys.core,EJS_gameName:game.title,EJS_shaders:extra.installed,EJS_gameUrl:`rom/${system}/${E(name)}`,EJS_pathtodata:"ejs/",
   EJS_DEBUG_XX:true,EJS_startOnLoaded:true,EJS_threads:system=="psp"&&crossOriginIsolated,
   EJS_onSaveState:()=>saveState($("#slot").value),EJS_onLoadState:()=>loadState($("#slot").value),
-  EJS_onGameStart:async()=>{try{
+  EJS_onGameStart:async()=>{sel.disabled=false;useShader(sel.value);try{
     const s=await get("srm");srmVersion=s.version;
     if(s.data){const path=gm().getSaveFilePath(),FS=gm().FS;let dir="";for(const part of path.split("/").slice(1,-1)){dir+="/"+part;if(!FS.analyzePath(dir).exists)FS.mkdir(dir)}
      FS.writeFile(path,s.data);gm().loadSaveFiles();lastSrm=print(s.data)}

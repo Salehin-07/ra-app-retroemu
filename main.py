@@ -6,6 +6,7 @@ from urllib.parse import quote
 from rconsole_apps import App, File, HTTPError, Response
 
 import art
+import shaders
 import emulator
 
 app = App("retroemu")
@@ -225,6 +226,27 @@ def set_source(req):
         raise HTTPError(400, "unknown source")
     app.save("source", {"source": data["source"]})
     return {"ok": True}
+
+
+@app.get("/api/shaders")
+def shader_list(req):
+    have = app.load("shaders", {})
+    return {"installed": have, "catalog": {k: v[0] for k, v in shaders.CATALOG.items()}}
+
+
+@app.post("/api/shaders")
+def shader_add(req):
+    data = req.json()
+    key = data.get("id") if isinstance(data, dict) else None
+    if key not in shaders.CATALOG:
+        raise HTTPError(400, "unknown shader")
+    try:
+        config = shaders.download(key)
+    except OSError:
+        raise HTTPError(502, "shader download failed")
+    with app.lock:
+        app.save("shaders", dict(app.load("shaders", {}), **{key: config}))
+    return config
 
 
 @app.post("/api/screenscraper")
