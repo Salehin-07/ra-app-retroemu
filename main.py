@@ -166,15 +166,19 @@ def credentials():
     return {k: saved.get(k) or os.environ.get(f"SCREENSCRAPER_{k.upper()}", "") for k in art.CREDS}
 
 
+def source():
+    return app.load("source", {}).get("source", "auto")
+
+
 job = {"running": False, "done": 0, "total": 0, "saved": 0, "current": "", "message": ""}
 job_stop = threading.Event()
 
 
-def scrape(only=None, force=False, report=lambda: None):
+def scrape(only=None, force=False, report=lambda: None, src=None):
     """Fetch artwork for every game (or one system), keeping what is already there."""
     make_folders()
     games = list(games_to_scrape(only))
-    scraper = art.Scraper(credentials())
+    scraper = art.Scraper(credentials(), src or source())
     job.update(running=True, done=0, total=len(games), saved=0, current="", message="")
     try:
         for system, rom in games:
@@ -194,7 +198,7 @@ def scrape(only=None, force=False, report=lambda: None):
 @app.get("/api/scrape")
 def scrape_status(req):
     creds = credentials()
-    return dict(job, screenscraper=all(creds.values()))
+    return dict(job, screenscraper=all(creds.values()), source=source())
 
 
 @app.post("/api/scrape")
@@ -214,6 +218,15 @@ def scrape_cancel(req):
     return {"ok": True}
 
 
+@app.post("/api/source")
+def set_source(req):
+    data = req.json()
+    if not isinstance(data, dict) or data.get("source") not in art.SOURCES:
+        raise HTTPError(400, "unknown source")
+    app.save("source", {"source": data["source"]})
+    return {"ok": True}
+
+
 @app.post("/api/screenscraper")
 def set_screenscraper(req):
     data = req.json()
@@ -230,8 +243,9 @@ def romart(args):
     p = argparse.ArgumentParser(prog="romart")
     p.add_argument("system", nargs="?", choices=list(SYSTEMS), help="only this system")
     p.add_argument("--force", action="store_true", help="download again, replacing artwork")
+    p.add_argument("--source", choices=art.SOURCES, help="where to get artwork (default: the one in Settings)")
     a = p.parse_args(args)
-    scrape(a.system, a.force, lambda: print(f"[{job['done'] + 1}/{job['total']}] {job['current']}", flush=True))
+    scrape(a.system, a.force, lambda: print(f"[{job['done'] + 1}/{job['total']}] {job['current']}", flush=True), a.source)
     print(f"Saved {job['saved']} files for {job['done']} games.")
     if job["message"]:
         print(job["message"])

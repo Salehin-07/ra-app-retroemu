@@ -64,13 +64,15 @@ async function settings(){
  const out=el("p",{role:"status"}),force=el("input",{type:"checkbox"}),run=el("button",{className:"main",textContent:"Get artwork"}),stop=el("button",{textContent:"Stop",hidden:true});
  const fields=[["devid","Developer ID"],["devpassword","Developer password"],["ssid","Username"],["sspassword","Password"]].map(([k,t])=>el("input",{name:k,placeholder:t,type:k.endsWith("password")?"password":"text",autocomplete:"off"}));
  const send=async v=>{const r=await fetch("api/screenscraper",{method:"POST",body:JSON.stringify(v)}).catch(()=>null);out.textContent=r?.ok?"Login saved.":"Could not save the login.";fields.forEach(f=>f.value="")};
- const login=el("details",{},el("summary",{textContent:"Videos: ScreenScraper login"}),...fields,
+ const login=el("details",{},el("summary",{textContent:"ScreenScraper login"}),...fields,
   el("button",{textContent:"Save login",onclick:()=>fields.every(f=>f.value)?send(Object.fromEntries(fields.map(f=>[f.name,f.value]))):out.textContent="Fill in all four fields."}),
   el("button",{textContent:"Remove saved login",onclick:()=>send({})}));
- let busy=false;
+ const from=el("select",{ariaLabel:"Artwork source",onchange:async()=>{const r=await fetch("api/source",{method:"POST",body:JSON.stringify({source:from.value})}).catch(()=>null);if(!r?.ok)out.textContent="Could not save the source."}},
+  ...[["auto","libretro, then ScreenScraper"],["libretro","libretro only (no account)"],["screenscraper","ScreenScraper only"]].map(([value,textContent])=>el("option",{value,textContent})));
+ let busy=false,loaded=false;
  async function poll(){
   try{const s=await(await fetch("api/scrape")).json();
-   run.disabled=s.running;stop.hidden=!s.running;login.firstChild.textContent=`Videos: ScreenScraper login${s.screenscraper?" (saved)":""}`;
+   if(!loaded){from.value=s.source;loaded=true}run.disabled=s.running;stop.hidden=!s.running;login.firstChild.textContent=`ScreenScraper login${s.screenscraper?" (saved)":""}`;
    if(s.running){busy=true;out.textContent=`${s.done} of ${s.total}: ${s.current}`}
    else if(busy){busy=false;out.textContent=`Saved ${s.saved} files. ${s.message}`;load()}
   }catch{out.textContent="Lost contact with the app."}
@@ -79,7 +81,7 @@ async function settings(){
  run.onclick=async()=>{busy=true;run.disabled=true;out.textContent="Starting…";await fetch(`api/scrape?force=${force.checked?1:0}`,{method:"POST"}).catch(()=>null)};
  stop.onclick=()=>fetch("api/scrape/stop",{method:"POST"});
  $("#sheet").replaceChildren(el("h3",{textContent:"Settings"}),el("label",{className:"check"},box,"Autosave on this device"),
-  el("h3",{textContent:"Artwork"}),run,stop,el("label",{className:"check"},force,"Replace artwork I already have"),out,login,close());
+  el("h3",{textContent:"Artwork"}),from,run,stop,el("label",{className:"check"},force,"Replace artwork I already have"),out,login,close());
  $("#sheet").showModal();poll();
 }
 $("#opts").onclick=settings;

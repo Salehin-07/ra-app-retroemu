@@ -31,6 +31,7 @@ KINDS = {
     "box3d": ("media", ".box3d", None, ("box-3D",)),
     "video": ("media", ".video", None, ("video-normalized", "video")),
 }
+SOURCES = ("auto", "libretro", "screenscraper")
 CREDS = ("devid", "devpassword", "ssid", "sspassword")
 REGIONS = ("us", "wor", "eu", "ss", "jp")
 
@@ -123,10 +124,15 @@ def best_match(stem, names):
 
 
 class Scraper:
-    def __init__(self, creds=None):
+    def __init__(self, creds=None, source="auto"):
         creds = creds or {}
         self.creds = creds if all(creds.get(k) for k in CREDS) else None
         self.index, self.problem = {}, ""
+        self.source = source if source in SOURCES else "auto"
+        if self.source == "libretro":
+            self.creds = None
+        elif self.source == "screenscraper" and not self.creds:
+            self.problem = "ScreenScraper: save all four login fields in Settings first"
 
     def names(self, system, sub):
         """Picture names in one libretro folder, listed once per run."""
@@ -165,7 +171,7 @@ class Scraper:
         missing = [k for k in KINDS if force or not existing(folder, stem, k)]
         for kind in list(missing):
             sub = KINDS[kind][2]
-            if not sub:
+            if not sub or self.source == "screenscraper":
                 continue
             # The exact name needs no listing; only a miss is matched loosely.
             safe = re.sub(r'[&*/:`<>?\\|"]', "_", stem)

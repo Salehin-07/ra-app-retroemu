@@ -47,6 +47,8 @@ Press **Settings > Get artwork**, or run in the console:
   developer credentials, requested on their forum. Enter them in Settings, or set `SCREENSCRAPER_DEVID`,
   `SCREENSCRAPER_DEVPASSWORD`, `SCREENSCRAPER_SSID` and `SCREENSCRAPER_SSPASSWORD`.
   The login is stored unencrypted in the app's data folder.
+* Pick the source in Settings (libretro then ScreenScraper, or only one), or per run with
+  `romart --source libretro|screenscraper|auto`.
 * Arcade sets have short file names, which libretro does not match; ScreenScraper does.
 
 ## Playing

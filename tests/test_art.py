@@ -34,6 +34,9 @@ class ArtTests(unittest.TestCase):
             self.assertEqual(art.Scraper(creds).game("gba", rom), 5)
             self.assertTrue(art.existing(rom.parent, "Game", "video"))
             asked.clear()
+            art.Scraper(creds, "screenscraper").game("gba", rom, force=True)
+            self.assertFalse([u for u in asked if u.startswith(art.LIBRETRO)])
+            asked.clear()
             self.assertEqual(art.Scraper().game("gba", rom), 0)
 
     def test_web_page_is_not_saved_as_art(self):
