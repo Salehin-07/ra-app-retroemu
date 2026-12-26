@@ -1,10 +1,11 @@
 """RetroEmu: the server only stores files. Emulation happens in the browser."""
-import os, shutil, time
+import argparse, os, shutil, threading, time
 from pathlib import Path
 from urllib.parse import quote
 
 from rconsole_apps import App, File, HTTPError, Response
 
+import art
 import emulator
 
 app = App("retroemu")
@@ -36,7 +37,7 @@ SLOTS = ("srm", "auto", "1", "2", "3")
 
 def make_folders():
     for system in SYSTEMS:
-        for sub in ("saves", "states", "covers"):
+        for sub in ("saves", "states", "covers", "media"):
             (GAMES / system / sub).mkdir(parents=True, exist_ok=True)
     (GAMES / "bios").mkdir(exist_ok=True)
     readme = GAMES / "README.txt"
@@ -104,9 +105,9 @@ def library(req):
             if not rom.is_file() or rom.name.startswith(".") or rom.suffix[1:].lower() not in exts.split():
                 continue
             states = {s: int(p.stat().st_mtime) for s in SLOTS if (p := slot_path(system, rom.name, s)).is_file()}
-            cover = next((c.name for e in ("png", "jpg") if (c := rom.parent / "covers" / f"{rom.stem}.{e}").is_file()), "")
+            found = {k: p.name for k in art.KINDS if (p := art.existing(rom.parent, rom.stem, k))}
             games.append({"system": system, "name": rom.name, "title": rom.stem, "size": rom.stat().st_size,
-                          "cover": cover, "saves": states})
+                          "cover": found.pop("cover", ""), "media": found, "saves": states})
     return {"games": games, "systems": {k: {"title": v[0], "core": v[1], "exts": v[2], "bios": bool(v[3])}
                                         for k, v in SYSTEMS.items()}}
 
@@ -134,11 +135,106 @@ def rom(req, system, name):
 
 @app.get("/cover/<system>/<name>")
 def cover(req, system, name):
+    return picture(system, "covers", name)
+
+
+@app.get("/media/<system>/<name>")
+def media(req, system, name):
+    return picture(system, "media", name)
+
+
+def picture(system, sub, name):
     system_of(system)
-    path = app._inside(GAMES / system / "covers", name)
+    path = app._inside(GAMES / system / sub, name)
     if not path.is_file():
         raise HTTPError(404)
-    return File(path)
+    res = send(path)
+    return res if isinstance(res, Response) else File(path)
+
+
+def games_to_scrape(only=None):
+    for system, (_, _, exts, _) in SYSTEMS.items():
+        if only and system != only:
+            continue
+        for rom in sorted((GAMES / system).iterdir()):
+            if rom.is_file() and not rom.name.startswith(".") and rom.suffix[1:].lower() in exts.split():
+                yield system, rom
+
+
+def credentials():
+    saved = app.load("screenscraper", {})
+    return {k: saved.get(k) or os.environ.get(f"SCREENSCRAPER_{k.upper()}", "") for k in art.CREDS}
+
+
+job = {"running": False, "done": 0, "total": 0, "saved": 0, "current": "", "message": ""}
+job_stop = threading.Event()
+
+
+def scrape(only=None, force=False, report=lambda: None):
+    """Fetch artwork for every game (or one system), keeping what is already there."""
+    make_folders()
+    games = list(games_to_scrape(only))
+    scraper = art.Scraper(credentials())
+    job.update(running=True, done=0, total=len(games), saved=0, current="", message="")
+    try:
+        for system, rom in games:
+            if job_stop.is_set():
+                break
+            job["current"] = rom.stem
+            report()
+            try:
+                job["saved"] += scraper.game(system, rom, force)
+            except OSError as e:
+                scraper.problem = f"{rom.stem}: {e.strerror}"
+            job["done"] += 1
+    finally:
+        job.update(running=False, current="", message=scraper.problem)
+
+
+@app.get("/api/scrape")
+def scrape_status(req):
+    creds = credentials()
+    return dict(job, screenscraper=all(creds.values()))
+
+
+@app.post("/api/scrape")
+def scrape_start(req):
+    with app.lock:
+        if job["running"]:
+            raise HTTPError(409, "already getting artwork")
+        job_stop.clear()
+        job.update(running=True, done=0, total=0, message="")
+        threading.Thread(target=scrape, kwargs={"force": req.query.get("force") == "1"}, daemon=True).start()
+    return {"ok": True}
+
+
+@app.post("/api/scrape/stop")
+def scrape_cancel(req):
+    job_stop.set()
+    return {"ok": True}
+
+
+@app.post("/api/screenscraper")
+def set_screenscraper(req):
+    data = req.json()
+    if not isinstance(data, dict):
+        raise HTTPError(400, "bad login")
+    # All blank removes the saved login.
+    app.save("screenscraper", {k: str(data.get(k, "")).strip()[:100] for k in art.CREDS})
+    os.chmod(app.path("screenscraper.json"), 0o600)
+    return {"ok": True}
+
+
+@app.command("romart", help="download box art, screenshots and videos for your games")
+def romart(args):
+    p = argparse.ArgumentParser(prog="romart")
+    p.add_argument("system", nargs="?", choices=list(SYSTEMS), help="only this system")
+    p.add_argument("--force", action="store_true", help="download again, replacing artwork")
+    a = p.parse_args(args)
+    scrape(a.system, a.force, lambda: print(f"[{job['done'] + 1}/{job['total']}] {job['current']}", flush=True))
+    print(f"Saved {job['saved']} files for {job['done']} games.")
+    if job["message"]:
+        print(job["message"])
 
 
 @app.get("/bios/<system>")

@@ -5,7 +5,7 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:14px system-ui,sa
 #status{margin-left:auto;white-space:nowrap}#box{flex:1;min-height:0}
 </style>
 <div id="bar"><button id="back">Back</button><select id="slot" aria-label="State slot"><option value="1">Slot 1</option><option value="2">Slot 2</option><option value="3">Slot 3</option></select>
-<button id="save">Save</button><button id="load">Load</button><button id="fast" aria-pressed="false">Fast</button><span id="status" role="status">Loading…</span></div>
+<button id="save">Save</button><button id="load">Load</button><button id="fast" aria-pressed="false">Fast</button><button id="auto"></button><span id="status" role="status">Loading…</span></div>
 <div id="box"><div id="game"></div></div>
 <script>
 const q=new URLSearchParams(location.search),E=encodeURIComponent,system=q.get("system"),name=q.get("name"),$=s=>document.querySelector(s);
@@ -23,6 +23,9 @@ function syncSrm(){return busy=busy.then(async()=>{if(!ready||conflict)return;co
    if(confirm("Another device saved this game since you started. Overwrite it with this one?"))srmVersion=(await get("srm")).version;else{conflict=true;say("In-game save off: reload for the newer one")}}
  }).catch(()=>say("Not saved, retrying"))}
 async function saveState(slot){if(!ready)return;try{await put(slot,gm().getState());say(slot=="auto"?"Autosaved":`Saved slot ${slot}`)}catch{say("State not saved")}}
+let auto=true;try{auto=localStorage.getItem("retroemu.autosave")!="off"}catch{}
+const autoState=()=>auto?saveState("auto"):Promise.resolve(),showAuto=()=>$("#auto").textContent=`Autosave ${auto?"on":"off"}`;
+$("#auto").onclick=()=>{auto=!auto;try{localStorage.setItem("retroemu.autosave",auto?"on":"off")}catch{}showAuto()};showAuto();
 async function loadState(slot){if(!ready)return;try{const{data}=await get(slot);if(!data)return say("Slot is empty");gm().loadState(data);say("Loaded")}catch{say("Could not load")}}
 function fast(){ff^=1;gm().toggleFastForward(ff);$("#fast").setAttribute("aria-pressed",!!ff);say(ff?"Fast forward":"Normal speed")}
 async function start(){
@@ -43,9 +46,9 @@ async function start(){
  document.title=game.title;document.body.append(Object.assign(document.createElement("script"),{src:"ejs/loader.js",onerror:()=>say("Emulator download failed. Reload.")}));
 }
 $("#save").onclick=()=>saveState($("#slot").value);$("#load").onclick=()=>loadState($("#slot").value);$("#fast").onclick=()=>ready&&fast();
-$("#back").onclick=async()=>{say("Saving…");await syncSrm();await saveState("auto");location.href="./"};
+$("#back").onclick=async()=>{say("Saving…");await syncSrm();await autoState();location.href="./"};
 addEventListener("keydown",e=>{const act={F2:()=>saveState($("#slot").value),F4:()=>loadState($("#slot").value),F8:()=>ready&&fast()}[e.code];if(act){e.preventDefault();e.stopPropagation();act()}},true);
-setInterval(syncSrm,10000);setInterval(()=>{if(!document.hidden)saveState("auto")},120000);
-document.addEventListener("visibilitychange",()=>{if(document.hidden){syncSrm();saveState("auto")}});
+setInterval(syncSrm,10000);setInterval(()=>{if(!document.hidden)autoState()},120000);
+document.addEventListener("visibilitychange",()=>{if(document.hidden){syncSrm();autoState()}});
 start().catch(()=>say("Could not start. Reload."));
 </script>

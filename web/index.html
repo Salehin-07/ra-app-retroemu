@@ -2,21 +2,26 @@
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#eef0f4,#15171f);--card:light-dark(#fff,#20232f);--ink:light-dark(#171923,#eceef5);--dim:light-dark(#596074,#9aa1b5);--hot:#e0445c}
 *{box-sizing:border-box}body{margin:0;font:16px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--ink);padding:12px 12px 80px}
-header,nav,.row{display:flex;gap:8px;align-items:center}header h1{font-size:1.3rem;margin:0;flex:1}
+header,nav,.row{display:flex;gap:8px;align-items:center}header{flex-wrap:wrap}header h1{font-size:1.5rem;margin:0;flex:1}
+#q{order:1;flex:1 0 100%;padding:12px 16px;border-radius:999px}@media(min-width:700px){#q{order:0;flex:0 1 320px}}
 input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid #8885;border-radius:8px;padding:10px 12px;min-width:0}
 button{cursor:pointer}button.main{background:var(--hot);border-color:var(--hot);color:#fff}:focus-visible{outline:3px solid var(--hot)}
-nav{overflow-x:auto;padding:10px 0}nav button{white-space:nowrap}nav [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+nav{overflow-x:auto;padding:10px 0}nav button{white-space:nowrap;flex:none;border-radius:999px;padding:8px 16px}nav [aria-pressed=true]{background:var(--ink);color:var(--bg)}
 #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
 .game{text-align:left;padding:0;overflow:hidden}.art{aspect-ratio:1;display:grid;place-items:center;font-weight:700;font-size:1.4rem;background:hsl(var(--h) 45% 38%);color:#fff;width:100%;object-fit:cover}
 .game b,.game small{display:block;padding:2px 8px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.game small{color:var(--dim);padding-bottom:8px}
 #add{position:fixed;right:14px;bottom:14px}dialog{border:0;border-radius:14px;background:var(--card);color:inherit;width:min(92vw,380px)}dialog>*{width:100%;margin:0 0 8px}
+.check{display:flex;gap:10px;align-items:center}.check input{width:22px;height:22px;accent-color:var(--hot)}video,.shot{display:block;border-radius:8px;max-height:220px;object-fit:contain;background:#000}
+.strip{display:flex;gap:8px;overflow-x:auto}.strip img{height:110px;border-radius:6px}summary{cursor:pointer}details input,details button{width:100%;margin-top:8px}
 </style>
-<header><h1>RetroEmu</h1><input id="q" type="search" placeholder="Search" aria-label="Search"><button id="scan">Rescan</button></header>
+<header><h1>RetroEmu</h1><input id="q" type="search" placeholder="Search games" aria-label="Search games"><button id="scan">Rescan</button><button id="opts">Settings</button></header>
 <nav id="tabs"></nav><p id="note" role="status">Loading…</p><main id="grid"></main>
 <button id="add" class="main">+ Add games</button><dialog id="sheet"></dialog>
 <script>
 const $=s=>document.querySelector(s),E=encodeURIComponent;let lib={games:[],systems:{}},tab="all";
 const el=(tag,props={},...kids)=>{const n=Object.assign(document.createElement(tag),props);n.append(...kids);return n};
+const autosave=()=>{try{return localStorage.getItem("retroemu.autosave")!="off"}catch{return true}};
+const media=(g,k)=>`media/${g.system}/${E(g.media[k])}`,close=()=>el("button",{textContent:"Close",onclick:()=>$("#sheet").close()});
 async function load(){try{const r=await fetch("api/library");if(!r.ok)throw 0;lib=await r.json();draw()}catch{$("#note").textContent="Could not load the library. Press Rescan."}}
 function draw(){
  const have=[...new Set(lib.games.map(g=>g.system))],latest=g=>Math.max(0,...Object.values(g.saves));
@@ -32,12 +37,40 @@ function open_(g){
  const s=lib.systems[g.system],go=slot=>location.href=`play?system=${g.system}&name=${E(g.name)}&start=${slot}`;
  const items=[el("h3",{textContent:g.title}),el("p",{textContent:`${s.title}, ${(g.size/1048576).toFixed(1)} MB`})];
  if(!s.core)items.push(el("p",{textContent:"3DS does not run in this emulator version yet."}));
- else{if(g.saves.auto)items.push(el("button",{className:"main",textContent:"Resume",onclick:()=>go("auto")}));
-  items.push(el("button",{className:g.saves.auto?"":"main",textContent:"Start from boot",onclick:()=>go("boot")}));
+ else{const resume=g.saves.auto&&autosave();if(g.saves.auto)items.push(el("button",{className:resume?"main":"",textContent:resume?"Resume":`Load autosave from ${new Date(g.saves.auto*1000).toLocaleDateString()}`,onclick:()=>go("auto")}));
+  items.push(el("button",{className:resume?"":"main",textContent:"Start from boot",onclick:()=>go("boot")}));
   for(const n of"123")if(g.saves[n])items.push(el("button",{textContent:`Load state ${n}`,onclick:()=>go(n)}))}
  items.push(el("button",{textContent:"Delete game (saves are kept)",onclick:async()=>{if(confirm(`Delete ${g.name}?`)){await fetch(`api/delete/${g.system}/${E(g.name)}`,{method:"POST"});$("#sheet").close();load()}}}),el("button",{textContent:"Close",onclick:()=>$("#sheet").close()}));
+ if(g.media.video)items.splice(2,0,el("video",{src:media(g,"video"),controls:true,muted:true,autoplay:true,loop:true,playsInline:true}));
+ else if(g.media.snap||g.media.title)items.splice(2,0,el("img",{className:"shot",src:media(g,g.media.snap?"snap":"title"),alt:"Screenshot"}));
+ const extra=["title","box3d","back","side"].filter(k=>g.media[k]);
+ if(extra.length)items.push(el("div",{className:"strip"},...extra.map(k=>el("img",{src:media(g,k),alt:{title:"Title screen",box3d:"3D box",back:"Box back",side:"Box side"}[k]}))));
  $("#sheet").replaceChildren(...items);$("#sheet").showModal();
 }
+async function settings(){
+ const box=el("input",{type:"checkbox",checked:autosave(),onchange:()=>{try{localStorage.setItem("retroemu.autosave",box.checked?"on":"off")}catch{}}});
+ const out=el("p",{role:"status"}),force=el("input",{type:"checkbox"}),run=el("button",{className:"main",textContent:"Get artwork"}),stop=el("button",{textContent:"Stop",hidden:true});
+ const fields=[["devid","Developer ID"],["devpassword","Developer password"],["ssid","Username"],["sspassword","Password"]].map(([k,t])=>el("input",{name:k,placeholder:t,type:k.endsWith("password")?"password":"text",autocomplete:"off"}));
+ const send=async v=>{const r=await fetch("api/screenscraper",{method:"POST",body:JSON.stringify(v)}).catch(()=>null);out.textContent=r?.ok?"Login saved.":"Could not save the login.";fields.forEach(f=>f.value="")};
+ const login=el("details",{},el("summary",{textContent:"Videos: ScreenScraper login"}),...fields,
+  el("button",{textContent:"Save login",onclick:()=>fields.every(f=>f.value)?send(Object.fromEntries(fields.map(f=>[f.name,f.value]))):out.textContent="Fill in all four fields."}),
+  el("button",{textContent:"Remove saved login",onclick:()=>send({})}));
+ let busy=false;
+ async function poll(){
+  try{const s=await(await fetch("api/scrape")).json();
+   run.disabled=s.running;stop.hidden=!s.running;login.firstChild.textContent=`Videos: ScreenScraper login${s.screenscraper?" (saved)":""}`;
+   if(s.running){busy=true;out.textContent=`${s.done} of ${s.total}: ${s.current}`}
+   else if(busy){busy=false;out.textContent=`Saved ${s.saved} files. ${s.message}`;load()}
+  }catch{out.textContent="Lost contact with the app."}
+  if($("#sheet").open&&out.isConnected)setTimeout(poll,1500);
+ }
+ run.onclick=async()=>{busy=true;run.disabled=true;out.textContent="Starting…";await fetch(`api/scrape?force=${force.checked?1:0}`,{method:"POST"}).catch(()=>null)};
+ stop.onclick=()=>fetch("api/scrape/stop",{method:"POST"});
+ $("#sheet").replaceChildren(el("h3",{textContent:"Settings"}),el("label",{className:"check"},box,"Autosave on this device"),
+  el("h3",{textContent:"Artwork"}),run,stop,el("label",{className:"check"},force,"Replace artwork I already have"),out,login,close());
+ $("#sheet").showModal();poll();
+}
+$("#opts").onclick=settings;
 $("#add").onclick=()=>{
  const pick=el("select",{},...Object.entries(lib.systems).map(([k,v])=>el("option",{value:k,textContent:v.title}))),files=el("input",{type:"file",multiple:true}),out=el("p",{textContent:""});
  if(lib.systems[tab])pick.value=tab;

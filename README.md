@@ -18,7 +18,8 @@ Only use games you have the right to use.
     games/gba/Name.gba
     games/gba/saves/Name.gba.srm        in-game save
     games/gba/states/Name.gba.1.state   slots 1-3 and auto
-    games/gba/covers/Name.png           optional (png or jpg)
+    games/gba/covers/Name.png           box art (png or jpg)
+    games/gba/media/Name.snap.png       screenshot, title screen, video, other box sides
     games/bios/                         BIOS files
 
 | Systems | BIOS file in `games/bios/` |
@@ -32,8 +33,26 @@ Only use games you have the right to use.
 
 3DS has a folder but does not run yet: EmulatorJS 4.2.3 has no 3DS core. Disc games must be a single file (`chd` is best).
 
+## Artwork
+
+Press **Settings > Get artwork**, or run in the console:
+
+    romart            every game
+    romart gba        one system
+    romart --force    download again
+
+* Box art, screenshots and title screens come from [libretro thumbnails](https://thumbnails.libretro.com/), with no
+  account. Games are matched by file name, so standard (No-Intro / Redump) names work best.
+* Videos, box back, side and 3D box need [ScreenScraper](https://www.screenscraper.fr/): a user account **and**
+  developer credentials, requested on their forum. Enter them in Settings, or set `SCREENSCRAPER_DEVID`,
+  `SCREENSCRAPER_DEVPASSWORD`, `SCREENSCRAPER_SSID` and `SCREENSCRAPER_SSPASSWORD`.
+  The login is stored unencrypted in the app's data folder.
+* Arcade sets have short file names, which libretro does not match; ScreenScraper does.
+
 ## Playing
 
+* **Autosave** can be turned off in Settings or the play bar, per device. It controls the auto state only;
+  in-game saves still upload, and slots still work.
 * **Resume** loads the auto state. If the in-game save is newer, the game starts from boot instead.
 * In-game saves upload every 10 s when they change; the auto state every 2 minutes, on **Back** and when the tab hides.
   Closing a tab can lose the last few seconds, so leave with **Back**.
