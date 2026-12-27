@@ -25,7 +25,7 @@ class Tests(unittest.TestCase):
         rom = main.GAMES / "gba" / "a b.gba"
         rom.write_bytes(main.STUB + b"{}")
         res = main.send(rom)
-        self.assertEqual((res.status, res.headers["X-Rconsole-Hydrate"]), (409, "games/gba/a%20b.gba"))
+        self.assertEqual((res.status, res.headers["X-Rconsole-Hydrate"]), (409, "app-data:games/gba/a%20b.gba"))
 
     def test_old_games_move_without_overwriting(self):
         old = main.OLD_GAMES / "gba"

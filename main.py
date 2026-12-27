@@ -98,7 +98,7 @@ def send(path):
         if f.read(len(STUB)) == STUB:
             rel = path.relative_to(GAMES.parent).as_posix()
             return Response("This file is still in repo storage. Reload to try again.", 409,
-                            "text/plain; charset=utf-8", {"X-Rconsole-Hydrate": quote(rel)})
+                            "text/plain; charset=utf-8", {"X-Rconsole-Hydrate": "app-data:" + quote(rel)})
     return File(path, "application/octet-stream")
 
 
