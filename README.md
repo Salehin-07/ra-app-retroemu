@@ -7,12 +7,16 @@ stay on your console; emulation runs on your device with [EmulatorJS](https://gi
 
     app install Salehin-07/retroemu
 
-Open `/retroemu/`. Use Rconsole 1.10.0-alpha1 or newer: on older builds `games/` is hidden inside the
-app's data folder, and large ROMs are held in server memory.
+Open `/retroemu/`. Use Rconsole 1.10.1 or newer: it shares
+`/home/apps/retroemu/data/games` with the file manager. Games from 1.1.0 and older move there on first use;
+files still in repo storage stay in the old `games/` folder until you download them.
+
+**Backups:** app data is not in repo storage. Console backups skip files over 20 MB, and a backup over
+40 MB (`RCONSOLE_BACKUP_MAX_MB`) fails. Keep copies of your ROMs.
 
 ## Add games
 
-Press **Add games**, or copy files with the file manager into `games/<system>/` and press **Rescan**.
+Press **Add games**, or copy files with the file manager into `apps/retroemu/data/games/<system>/` and press **Rescan**.
 Only use games you have the right to use.
 
     games/gba/Name.gba

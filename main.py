@@ -11,7 +11,11 @@ import emulator
 
 app = App("retroemu")
 WEB = Path(__file__).resolve().parent / "web"
-GAMES = Path(os.environ.get("RA_APP_WORKSPACE") or app.data_dir) / "games"
+GAMES = Path(app.data_dir) / "games"
+# Where games lived up to 1.1.0.
+OLD_GAMES = Path(os.environ["RA_APP_WORKSPACE"]) / "games" if os.environ.get("RA_APP_WORKSPACE") else None
+MARK = "Copy each ROM into its system folder"
+moving = threading.Lock()
 STUB = b"#RCONSOLE-REMOTE-FILE v1\n"
 CART = "zip 7z "
 # folder: (title, core, extensions, BIOS file names)
@@ -36,14 +40,40 @@ SYSTEMS = {
 SLOTS = ("srm", "auto", "1", "2", "3")
 
 
+def move_old_games():
+    """Move games, saves and art from the old workspace folder. Never overwrites a file."""
+    with moving:
+        try:
+            if not (OLD_GAMES and (OLD_GAMES / "README.txt").read_text().startswith(MARK)):
+                return  # no old folder, or a "games" folder that is not ours
+        except (OSError, UnicodeError):
+            return
+        for top in (*SYSTEMS, "bios"):
+            for folder, _, names in os.walk(OLD_GAMES / top):
+                for name in names:
+                    old = Path(folder) / name
+                    new = GAMES / old.relative_to(OLD_GAMES)
+                    try:
+                        if old.is_symlink() or new.exists():
+                            continue
+                        with open(old, "rb") as f:
+                            if f.read(len(STUB)) == STUB:
+                                continue  # still in repo storage; moving the placeholder would strand it
+                        new.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.move(str(old), str(new))
+                    except OSError as e:
+                        print(f"retroemu: could not move {old}: {e}")
+
+
 def make_folders():
+    move_old_games()
     for system in SYSTEMS:
         for sub in ("saves", "states", "covers", "media"):
             (GAMES / system / sub).mkdir(parents=True, exist_ok=True)
     (GAMES / "bios").mkdir(exist_ok=True)
     readme = GAMES / "README.txt"
     if not readme.exists():
-        readme.write_text("Copy each ROM into its system folder, then press Rescan. BIOS files go in bios/.\n")
+        readme.write_text(MARK + ", then press Rescan. BIOS files go in bios/.\n")
 
 
 def system_of(system):

@@ -40,7 +40,7 @@ function draw(){
  $("#tabs").replaceChildren(...["all","recent",...have].map(t=>el("button",{textContent:t=="all"?"All":t=="recent"?"Continue playing":lib.systems[t].title,ariaPressed:t==tab,onclick:()=>{tab=t;draw()}})));
  let list=lib.games.filter(g=>(tab=="all"||tab=="recent"&&latest(g)||tab==g.system)&&g.title.toLowerCase().includes($("#q").value.toLowerCase()));
  if(tab=="recent")list.sort((a,b)=>latest(b)-latest(a));
- $("#note").textContent=lib.games.length?(list.length?"":"No games match."):"No games yet. Add some here, or copy ROMs into games/ with the file manager and press Rescan.";
+ $("#note").textContent=lib.games.length?(list.length?"":"No games match."):"No games yet. Add some here, or copy ROMs into apps/retroemu/data/games/ with the file manager and press Rescan.";
  $("#grid").replaceChildren(...list.map(g=>{const art=g.cover?el("img",{className:"art",src:`cover/${g.system}/${E(g.cover)}`,alt:""}):el("span",{className:"art",textContent:g.system.toUpperCase()});
   art.style.setProperty("--h",[...g.system].reduce((a,c)=>a*31+c.charCodeAt(0),7)%360);
   return el("button",{className:"game",onclick:()=>open_(g)},art,el("b",{textContent:g.title}),el("small",{textContent:lib.systems[g.system].title}))}));

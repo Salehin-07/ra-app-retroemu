@@ -9,7 +9,7 @@ system, so wiring it to server saves is far more work. Pin a stable version (4.2
 
 The server only stores files. All emulation runs in the player's browser.
 
-## Folders (in the console workspace, visible in the file manager)
+## Folders (in /home/apps/retroemu/data, shared with the file manager)
     games/
       gb/  Tetris.gb
            saves/Tetris.srm
